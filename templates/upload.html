@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Upload — Myeloid Neoplasm ML Predictor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a; color: #e2e8f0; min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
+            padding: 20px 40px; border-bottom: 2px solid #334155;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .header h1 { font-size: 24px; color: #60a5fa; }
+        .header .subtitle { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+        .model-badges { display: flex; gap: 12px; }
+        .badge {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 8px; padding: 8px 16px; text-align: center;
+        }
+        .badge .label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+        .badge .value { font-size: 20px; font-weight: bold; color: #34d399; }
+        .nav-tabs {
+            display: flex; background: #1e293b; border-bottom: 2px solid #334155; padding: 0 40px;
+        }
+        .nav-tab {
+            padding: 14px 24px; color: #94a3b8; text-decoration: none;
+            font-size: 14px; font-weight: 500; border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+        .nav-tab:hover { color: #e2e8f0; background: rgba(96, 165, 250, 0.1); }
+        .nav-tab.active { color: #60a5fa; border-bottom-color: #60a5fa; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+        .card {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 12px; padding: 24px; margin-bottom: 20px;
+        }
+        .card-title {
+            font-size: 18px; font-weight: 600; color: #60a5fa;
+            margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+
+        .upload-zone {
+            border: 2px dashed #475569; border-radius: 12px; padding: 60px;
+            text-align: center; cursor: pointer; transition: all 0.3s;
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .upload-zone:hover { border-color: #60a5fa; background: rgba(96, 165, 250, 0.05); }
+        .upload-zone.dragover { border-color: #34d399; background: rgba(52, 211, 153, 0.1); }
+        .upload-zone .icon { font-size: 48px; margin-bottom: 16px; }
+        .upload-zone .text { font-size: 18px; color: #cbd5e1; margin-bottom: 8px; }
+        .upload-zone .subtext { font-size: 14px; color: #64748b; }
+
+        .file-input { display: none; }
+
+        .btn-upload {
+            width: 100%; padding: 16px;
+            background: linear-gradient(135deg, #059669, #047857);
+            color: white; border: none; border-radius: 8px;
+            font-size: 18px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; margin-top: 16px;
+        }
+        .btn-upload:hover {
+            background: linear-gradient(135deg, #10b981, #059669);
+            transform: translateY(-1px);
+        }
+        .btn-upload:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .progress-container { margin-top: 16px; display: none; }
+        .progress-bar-bg {
+            width: 100%; height: 8px; background: #0f172a;
+            border-radius: 4px; overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 100%; background: linear-gradient(90deg, #3b82f6, #60a5fa);
+            border-radius: 4px; transition: width 0.3s; width: 0%;
+        }
+        .progress-text { font-size: 13px; color: #94a3b8; margin-top: 8px; text-align: center; }
+
+        .results-summary {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+            margin-bottom: 24px;
+        }
+        .summary-stat {
+            background: #0f172a; border-radius: 8px; padding: 16px; text-align: center;
+        }
+        .summary-stat .number { font-size: 32px; font-weight: 700; }
+        .summary-stat .label { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+
+        .patient-card {
+            background: #0f172a; border: 1px solid #334155; border-radius: 8px;
+            margin-bottom: 12px; overflow: hidden;
+        }
+        .patient-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 16px; cursor: pointer; transition: background 0.2s;
+        }
+        .patient-header:hover { background: rgba(96, 165, 250, 0.05); }
+        .patient-name { font-size: 16px; font-weight: 600; color: #e2e8f0; }
+        .patient-badges { display: flex; gap: 8px; align-items: center; }
+        .patient-badge {
+            padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+        }
+        .patient-details { padding: 0 16px 16px; display: none; }
+        .patient-details.open { display: block; }
+
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .detail-section { padding: 12px; background: #1e293b; border-radius: 8px; }
+        .detail-section-title {
+            font-size: 13px; font-weight: 600; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;
+        }
+        .detail-item { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; }
+        .detail-label { color: #94a3b8; }
+        .detail-value { color: #e2e8f0; font-weight: 500; }
+
+        .treatment-mini { padding: 12px; background: #1e293b; border-radius: 8px; margin-top: 12px; }
+        .treatment-mini-title { font-size: 14px; font-weight: 600; color: #34d399; margin-bottom: 8px; }
+        .treatment-mini ul { list-style: none; padding: 0; }
+        .treatment-mini li {
+            padding: 3px 0 3px 16px; position: relative;
+            font-size: 12px; color: #cbd5e1; line-height: 1.5;
+        }
+        .treatment-mini li::before { content: "•"; position: absolute; left: 0; color: #60a5fa; }
+
+        .mutation-mini {
+            margin-top: 8px; padding: 8px; background: #1a1a2e;
+            border-radius: 6px; border-left: 3px solid #f59e0b;
+        }
+        .mutation-mini-gene { font-size: 13px; font-weight: 600; color: #f59e0b; }
+        .mutation-mini-text { font-size: 11px; color: #94a3b8; }
+
+        .disclaimer-box {
+            margin-top: 16px; padding: 12px; background: rgba(220, 53, 69, 0.1);
+            border: 1px solid rgba(220, 53, 69, 0.3); border-radius: 8px;
+            font-size: 11px; color: #f87171; line-height: 1.6;
+        }
+
+        .file-info {
+            display: flex; align-items: center; gap: 12px; padding: 12px;
+            background: #0f172a; border-radius: 8px; margin-top: 12px;
+        }
+        .file-info .name { font-size: 14px; color: #e2e8f0; }
+        .file-info .size { font-size: 12px; color: #94a3b8; }
+        .file-info .remove {
+            margin-left: auto; color: #f87171; cursor: pointer;
+            font-size: 13px; padding: 4px 8px; border-radius: 4px;
+        }
+        .file-info .remove:hover { background: rgba(248, 113, 113, 0.1); }
+
+        @media (max-width: 768px) {
+            .results-summary { grid-template-columns: 1fr 1fr; }
+            .detail-grid { grid-template-columns: 1fr; }
+            .header { flex-direction: column; gap: 12px; padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>🏥 Myeloid Neoplasm ML Predictor</h1>
+        <div class="subtitle">Batch CSV Upload — Predict Multiple Patients</div>
+    </div>
+    <div class="model-badges">
+        <div class="badge"><div class="label">Progression AUC</div><div class="value">{{ prog_auc }}</div></div>
+        <div class="badge"><div class="label">Classification Acc</div><div class="value">{{ class_acc }}</div></div>
+    </div>
+</div>
+
+<div class="nav-tabs">
+    <a href="/" class="nav-tab">📝 Single Patient</a>
+    <a href="/upload" class="nav-tab active">📊 Batch Upload</a>
+    <a href="/about" class="nav-tab">ℹ️ About</a>
+</div>
+
+<div class="container">
+    <!-- Upload Section -->
+    <div class="card">
+        <div class="card-title">📁 Upload Patient CSV</div>
+        <p style="color: #94a3b8; font-size: 14px; margin-bottom: 16px;">
+            Upload your CSV file with the same format as <code>FINAL_MERGED_DATA(Merged).csv</code>.
+            Each row will be processed and predictions generated automatically.
+        </p>
+
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+            <div class="icon">📄</div>
+            <div class="text">Drop CSV file here or click to browse</div>
+            <div class="subtext">Supports .csv files up to 50MB</div>
+        </div>
+
+        <input type="file" id="fileInput" class="file-input" accept=".csv" onchange="fileSelected(this)">
+
+        <div id="fileInfo" style="display: none;"></div>
+
+        <button class="btn-upload" id="uploadBtn" onclick="uploadAndPredict()" disabled>
+            🚀 Upload & Predict All Patients
+        </button>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressBar"></div></div>
+            <div class="progress-text" id="progressText">Processing...</div>
+        </div>
+    </div>
+
+    <!-- Results Section -->
+    <div id="resultsSection" style="display: none;">
+        <div class="card">
+            <div class="card-title">📊 Batch Results Summary</div>
+            <div class="results-summary" id="resultsSummary"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">👥 Individual Patient Results</div>
+            <p style="color: #94a3b8; font-size: 13px; margin-bottom: 16px;">
+                Click on a patient to expand their full prediction and treatment plan.
+            </p>
+            <div id="patientResults"></div>
+        </div>
+
+        <div class="disclaimer-box">
+            ⚠️ These recommendations are generated by an AI model for research/educational purposes only.
+            They are NOT a substitute for clinical judgment. All treatment decisions should be made by
+            qualified hematologists/oncologists in consultation with the patient.
+        </div>
+    </div>
+</div>
+
+<script>
+    let selectedFile = null;
+
+    // Drag and drop
+    const zone = document.getElementById('uploadZone');
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+        e.preventDefault(); zone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            document.getElementById('fileInput').files = e.dataTransfer.files;
+            fileSelected(document.getElementById('fileInput'));
+        }
+    });
+
+    function fileSelected(input) {
+        if (input.files.length > 0) {
+            selectedFile = input.files[0];
+            const sizeKB = (selectedFile.size / 1024).toFixed(1);
+            document.getElementById('fileInfo').style.display = 'block';
+            document.getElementById('fileInfo').innerHTML = `
+                <div class="file-info">
+                    <span>📄</span>
+                    <span class="name">${selectedFile.name}</span>
+                    <span class="size">${sizeKB} KB</span>
+                    <span class="remove" onclick="removeFile()">✕ Remove</span>
+                </div>`;
+            document.getElementById('uploadBtn').disabled = false;
+            zone.querySelector('.text').textContent = 'File ready for upload';
+        }
+    }
+
+    function removeFile() {
+        selectedFile = null;
+        document.getElementById('fileInput').value = '';
+        document.getElementById('fileInfo').style.display = 'none';
+        document.getElementById('uploadBtn').disabled = true;
+        zone.querySelector('.text').textContent = 'Drop CSV file here or click to browse';
+    }
+
+    async function uploadAndPredict() {
+        if (!selectedFile) return;
+
+        const btn = document.getElementById('uploadBtn');
+        btn.disabled = true; btn.textContent = '⏳ Processing...';
+
+        const progress = document.getElementById('progressContainer');
+        progress.style.display = 'block';
+        document.getElementById('progressBar').style.width = '10%';
+        document.getElementById('progressText').textContent = 'Uploading file...';
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        try {
+            document.getElementById('progressBar').style.width = '30%';
+            document.getElementById('progressText').textContent = 'Running predictions...';
+
+            const response = await fetch('/predict_csv', {
+                method: 'POST', body: formData
+            });
+
+            document.getElementById('progressBar').style.width = '80%';
+            document.getElementById('progressText').textContent = 'Processing results...';
+
+            const data = await response.json();
+            if (data.error) { alert('Error: ' + data.error); return; }
+
+            document.getElementById('progressBar').style.width = '100%';
+            document.getElementById('progressText').textContent = 'Complete!';
+
+            displayBatchResults(data);
+
+        } catch (error) {
+            alert('Error: ' + error.message);
+        } finally {
+            btn.disabled = false; btn.textContent = '🚀 Upload & Predict All Patients';
+            setTimeout(() => { progress.style.display = 'none'; }, 2000);
+        }
+    }
+
+    function displayBatchResults(data) {
+        document.getElementById('resultsSection').style.display = 'block';
+
+        const results = data.results;
+        let highRisk = 0, medRisk = 0, lowRisk = 0, errors = 0;
+
+        results.forEach(r => {
+            if (r.error) { errors++; return; }
+            if (r.risk_category === 'HIGH') highRisk++;
+            else if (r.risk_category === 'MEDIUM') medRisk++;
+            else lowRisk++;
+        });
+
+        document.getElementById('resultsSummary').innerHTML = `
+            <div class="summary-stat">
+                <div class="number" style="color: #60a5fa;">${data.total_rows}</div>
+                <div class="label">Total Patients</div>
+            </div>
+            <div class="summary-stat">
+                <div class="number" style="color: #dc3545;">${highRisk}</div>
+                <div class="label">High Risk</div>
+            </div>
+            <div class="summary-stat">
+                <div class="number" style="color: #ffc107;">${medRisk}</div>
+                <div class="label">Medium Risk</div>
+            </div>
+            <div class="summary-stat">
+                <div class="number" style="color: #28a745;">${lowRisk}</div>
+                <div class="label">Low Risk</div>
+            </div>`;
+
+        const container = document.getElementById('patientResults');
+        container.innerHTML = '';
+
+        results.forEach((r, i) => {
+            if (r.error) {
+                container.innerHTML += `
+                    <div class="patient-card">
+                        <div class="patient-header">
+                            <span class="patient-name">Row ${r.row_index}: ${r.patient_name}</span>
+                            <span class="patient-badge" style="background: rgba(220,53,69,0.2); color: #f87171;">Error</span>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            const riskBg = r.risk_category === 'HIGH' ? 'rgba(220,53,69,0.2)' :
+                           r.risk_category === 'MEDIUM' ? 'rgba(255,193,7,0.2)' : 'rgba(40,167,69,0.2)';
+            const riskColor = r.risk_category === 'HIGH' ? '#f87171' :
+                              r.risk_category === 'MEDIUM' ? '#fbbf24' : '#34d399';
+
+            let detailHTML = `<div class="detail-grid">
+                <div class="detail-section">
+                    <div class="detail-section-title">⚠️ Progression Risk</div>
+                    <div class="detail-item"><span class="detail-label">Risk Score</span><span class="detail-value" style="color:${riskColor}">${r.risk_score}%</span></div>
+                    <div class="detail-item"><span class="detail-label">Category</span><span class="detail-value" style="color:${riskColor}">${r.risk_category}</span></div>
+                    <div class="detail-item"><span class="detail-label">Prediction</span><span class="detail-value">${r.will_progress ? '⚠️ Likely Progress' : '✅ Likely Stable'}</span></div>
+                </div>
+                <div class="detail-section">
+                    <div class="detail-section-title">📋 Classification</div>
+                    <div class="detail-item"><span class="detail-label">Predicted</span><span class="detail-value" style="color:#34d399">${r.predicted_class}</span></div>
+                    <div class="detail-item"><span class="detail-label">Confidence</span><span class="detail-value">${r.confidence}%</span></div>
+                    ${r.who_actual ? `<div class="detail-item"><span class="detail-label">Actual WHO</span><span class="detail-value">${r.who_actual}</span></div>` : ''}
+                </div>
+            </div>`;
+
+            if (r.treatment) {
+                detailHTML += `<div class="treatment-mini">
+                    <div class="treatment-mini-title">💊 ${r.treatment.primary_treatment}</div>
+                    <ul>${r.treatment.details.slice(0, 5).map(d => `<li>${d}</li>`).join('')}</ul>`;
+
+                if (r.treatment.medications && r.treatment.medications.length > 0) {
+                    detailHTML += `<div style="margin-top:8px;"><strong style="color:#60a5fa;font-size:12px;">KEY MEDICATIONS:</strong></div>
+                        <ul>${r.treatment.medications.slice(0, 4).map(m => `<li>${m}</li>`).join('')}</ul>`;
+                }
+
+                detailHTML += `<div style="margin-top:8px;font-size:12px;">
+                    <strong style="color:#60a5fa;">Monitoring:</strong> <span style="color:#cbd5e1;">${r.treatment.monitoring}</span>
+                </div>`;
+                detailHTML += `<div style="margin-top:4px;font-size:12px;">
+                    <strong style="color:#60a5fa;">Prognosis:</strong> <span style="color:#cbd5e1;">${r.treatment.prognosis}</span>
+                </div>`;
+
+                if (r.treatment.mutation_specific && r.treatment.mutation_specific.length > 0) {
+                    r.treatment.mutation_specific.forEach(m => {
+                        detailHTML += `<div class="mutation-mini">
+                            <div class="mutation-mini-gene">${m.gene}: ${m.significance}</div>
+                            <div class="mutation-mini-text">${m.implications.slice(0, 2).join('; ')}</div>
+                        </div>`;
+                    });
+                }
+
+                detailHTML += `</div>`;
+            }
+
+            container.innerHTML += `
+                <div class="patient-card">
+                    <div class="patient-header" onclick="this.nextElementSibling.classList.toggle('open')">
+                        <div>
+                            <span class="patient-name">${r.patient_name}</span>
+                            ${r.encounter_number ? `<span style="color:#64748b;font-size:12px;margin-left:8px;">Enc #${r.encounter_number}</span>` : ''}
+                        </div>
+                        <div class="patient-badges">
+                            <span class="patient-badge" style="background:${riskBg};color:${riskColor};">${r.risk_score}% ${r.risk_category}</span>
+                            <span class="patient-badge" style="background:rgba(52,211,153,0.2);color:#34d399;">${r.predicted_class}</span>
+                        </div>
+                    </div>
+                    <div class="patient-details">${detailHTML}</div>
+                </div>`;
+        });
+
+        document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+</body>
+</html>

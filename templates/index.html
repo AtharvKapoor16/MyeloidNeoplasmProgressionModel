@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Myeloid Neoplasm ML Predictor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a; color: #e2e8f0; min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
+            padding: 20px 40px; border-bottom: 2px solid #334155;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .header h1 { font-size: 24px; color: #60a5fa; }
+        .header .subtitle { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+        .model-badges { display: flex; gap: 12px; }
+        .badge {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 8px; padding: 8px 16px; text-align: center;
+        }
+        .badge .label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+        .badge .value { font-size: 20px; font-weight: bold; color: #34d399; }
+        .nav-tabs {
+            display: flex; background: #1e293b; border-bottom: 2px solid #334155;
+            padding: 0 40px;
+        }
+        .nav-tab {
+            padding: 14px 24px; color: #94a3b8; text-decoration: none;
+            font-size: 14px; font-weight: 500; border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+        .nav-tab:hover { color: #e2e8f0; background: rgba(96, 165, 250, 0.1); }
+        .nav-tab.active { color: #60a5fa; border-bottom-color: #60a5fa; }
+        .container {
+            max-width: 1400px; margin: 0 auto; padding: 24px;
+            display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+        }
+        .input-panel { grid-column: 1; }
+        .results-panel { grid-column: 2; position: sticky; top: 24px; align-self: start; }
+        .card {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 12px; padding: 24px; margin-bottom: 20px;
+        }
+        .card-title {
+            font-size: 18px; font-weight: 600; color: #60a5fa;
+            margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 12px; color: #94a3b8; margin-bottom: 4px; font-weight: 500; }
+        .form-group input, .form-group select {
+            background: #0f172a; border: 1px solid #475569; border-radius: 6px;
+            padding: 10px 12px; color: #e2e8f0; font-size: 14px; transition: border-color 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus {
+            outline: none; border-color: #60a5fa;
+            box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+        }
+        .form-group input::placeholder { color: #64748b; }
+        .gene-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+        .gene-toggle {
+            display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+            background: #0f172a; border: 1px solid #475569; border-radius: 6px;
+            cursor: pointer; transition: all 0.2s; font-size: 13px;
+        }
+        .gene-toggle:hover { border-color: #60a5fa; }
+        .gene-toggle.active { background: #1e3a5f; border-color: #60a5fa; color: #60a5fa; }
+        .gene-toggle input { display: none; }
+        .gene-indicator {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #475569; transition: background 0.2s;
+        }
+        .gene-toggle.active .gene-indicator { background: #60a5fa; }
+        .btn-predict {
+            width: 100%; padding: 16px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: white; border: none; border-radius: 8px;
+            font-size: 18px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; margin-top: 8px;
+        }
+        .btn-predict:hover {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+        }
+        .btn-predict.loading { opacity: 0.7; cursor: wait; }
+        .btn-clear {
+            width: 100%; padding: 12px; background: transparent;
+            color: #94a3b8; border: 1px solid #475569; border-radius: 8px;
+            font-size: 14px; cursor: pointer; margin-top: 8px; transition: all 0.2s;
+        }
+        .btn-clear:hover { border-color: #94a3b8; color: #e2e8f0; }
+        .result-hidden { display: none; }
+        .risk-display { text-align: center; padding: 32px; }
+        .risk-score { font-size: 72px; font-weight: 700; line-height: 1; }
+        .risk-label { font-size: 14px; color: #94a3b8; margin-top: 4px; text-transform: uppercase; letter-spacing: 2px; }
+        .risk-category { font-size: 28px; font-weight: 600; margin-top: 8px; }
+        .risk-bar-container { width: 100%; height: 12px; background: #0f172a; border-radius: 6px; margin-top: 16px; overflow: hidden; }
+        .risk-bar { height: 100%; border-radius: 6px; transition: width 1s ease; }
+        .progression-verdict {
+            text-align: center; padding: 16px; border-radius: 8px;
+            margin-top: 16px; font-size: 16px; font-weight: 600;
+        }
+        .classification-result { text-align: center; padding: 24px; }
+        .predicted-class { font-size: 32px; font-weight: 700; color: #34d399; margin-bottom: 4px; }
+        .confidence-text { font-size: 14px; color: #94a3b8; }
+        .prob-bar-container { margin-top: 16px; }
+        .prob-row { display: flex; align-items: center; margin-bottom: 8px; gap: 12px; }
+        .prob-label { width: 140px; font-size: 13px; text-align: right; color: #cbd5e1; }
+        .prob-bar-bg { flex: 1; height: 24px; background: #0f172a; border-radius: 4px; overflow: hidden; }
+        .prob-bar-fill {
+            height: 100%; border-radius: 4px; transition: width 0.8s ease;
+            display: flex; align-items: center; padding-left: 8px;
+            font-size: 12px; font-weight: 600; color: white; min-width: fit-content;
+        }
+        .factors-list { margin-top: 8px; }
+        .factor-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 12px; border-bottom: 1px solid #334155; font-size: 13px;
+        }
+        .factor-row:last-child { border-bottom: none; }
+        .factor-name { color: #cbd5e1; }
+        .factor-value { color: #60a5fa; font-weight: 500; }
+        .factor-importance { color: #94a3b8; font-size: 11px; }
+        .placeholder-text {
+            text-align: center; color: #64748b; padding: 60px 20px; font-size: 16px;
+        }
+        .placeholder-text .icon { font-size: 48px; margin-bottom: 16px; }
+        .treatment-header {
+            font-size: 20px; font-weight: 700; color: #34d399;
+            text-align: center; padding: 16px; margin-bottom: 16px;
+        }
+        .treatment-section {
+            margin-bottom: 16px; padding: 16px; background: #0f172a;
+            border-radius: 8px; border-left: 4px solid #60a5fa;
+        }
+        .treatment-section-title {
+            font-size: 14px; font-weight: 600; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;
+        }
+        .treatment-section ul { list-style: none; padding: 0; }
+        .treatment-section li {
+            padding: 4px 0; padding-left: 16px; position: relative;
+            font-size: 13px; color: #cbd5e1; line-height: 1.6;
+        }
+        .treatment-section li::before {
+            content: "•"; position: absolute; left: 0; color: #60a5fa;
+        }
+        .treatment-section p { font-size: 13px; color: #cbd5e1; line-height: 1.6; }
+        .mutation-card {
+            margin-bottom: 12px; padding: 12px; background: #1a1a2e;
+            border-radius: 8px; border-left: 4px solid #f59e0b;
+        }
+        .mutation-gene { font-size: 16px; font-weight: 700; color: #f59e0b; margin-bottom: 4px; }
+        .mutation-significance { font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
+        .disclaimer-box {
+            margin-top: 16px; padding: 12px; background: rgba(220, 53, 69, 0.1);
+            border: 1px solid rgba(220, 53, 69, 0.3); border-radius: 8px;
+            font-size: 11px; color: #f87171; line-height: 1.6;
+        }
+        .cyto-card {
+            margin-bottom: 12px; padding: 12px; background: #1a1a2e;
+            border-radius: 8px; border-left: 4px solid #8b5cf6;
+        }
+        .cyto-finding { font-size: 14px; font-weight: 600; color: #8b5cf6; margin-bottom: 8px; }
+        .severity-select { width: 100%; }
+        @media (max-width: 1024px) {
+            .container { grid-template-columns: 1fr; }
+            .results-panel { position: static; }
+            .gene-grid { grid-template-columns: 1fr 1fr; }
+            .nav-tabs { padding: 0 16px; }
+        }
+        @media (max-width: 600px) {
+            .header { flex-direction: column; gap: 12px; padding: 16px; }
+            .form-grid { grid-template-columns: 1fr; }
+            .gene-grid { grid-template-columns: 1fr; }
+            .container { padding: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>🏥 Myeloid Neoplasm ML Predictor</h1>
+        <div class="subtitle">Disease Progression Risk & WHO/ICC Classification & Treatment</div>
+    </div>
+    <div class="model-badges">
+        <div class="badge">
+            <div class="label">Progression Acc</div>
+            <div class="value">{{ prog_auc }}</div>
+        </div>
+        <div class="badge">
+            <div class="label">Classification Acc</div>
+            <div class="value">{{ class_acc }}</div>
+        </div>
+        <div class="badge">
+            <div class="label">Model</div>
+            <div class="value" style="font-size:14px; color:#60a5fa;">{{ prog_name }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="nav-tabs">
+    <a href="/" class="nav-tab active">📝 Single Patient</a>
+    <a href="/upload" class="nav-tab">📊 Batch Upload</a>
+    <a href="/about" class="nav-tab">ℹ️ About</a>
+</div>
+
+<div class="container">
+    <div class="input-panel">
+
+        <div class="card">
+            <div class="card-title">📊 CBC / Lab Values</div>
+            <div class="form-grid">
+                <div class="form-group"><label>WBC (K/uL)</label><input type="number" step="0.01" id="wbc" placeholder="e.g., 3.85"></div>
+                <div class="form-group"><label>Hemoglobin (g/dL)</label><input type="number" step="0.1" id="hgb" placeholder="e.g., 13.0"></div>
+                <div class="form-group"><label>Platelets (K/uL)</label><input type="number" step="1" id="plt" placeholder="e.g., 269"></div>
+                <div class="form-group"><label>Hematocrit (%)</label><input type="number" step="0.1" id="hct" placeholder="e.g., 40.6"></div>
+                <div class="form-group"><label>RBC (M/uL)</label><input type="number" step="0.01" id="rbc" placeholder="e.g., 3.7"></div>
+                <div class="form-group"><label>MCV (fl)</label><input type="number" step="0.1" id="mcv" placeholder="e.g., 109.7"></div>
+                <div class="form-group"><label>RDW (%)</label><input type="number" step="0.1" id="rdw" placeholder="e.g., 15.9"></div>
+                <div class="form-group"><label>Neutrophil %</label><input type="number" step="0.1" id="neutro_perc" placeholder="e.g., 57.9"></div>
+                <div class="form-group"><label>Neutrophil Count (K/uL)</label><input type="number" step="0.01" id="neutro_count" placeholder="e.g., 2.23"></div>
+                <div class="form-group"><label>Lymphocyte %</label><input type="number" step="0.1" id="lymph_perc" placeholder="e.g., 34.3"></div>
+                <div class="form-group"><label>Lymphocyte Count (K/uL)</label><input type="number" step="0.01" id="lymph_count" placeholder="e.g., 1.32"></div>
+                <div class="form-group"><label>Monocyte %</label><input type="number" step="0.1" id="mono_perc" placeholder="e.g., 4.7"></div>
+                <div class="form-group"><label>Monocyte Count (K/uL)</label><input type="number" step="0.01" id="mono_count" placeholder="e.g., 0.18"></div>
+                <div class="form-group"><label>Eosinophil %</label><input type="number" step="0.1" id="eos_perc" placeholder="e.g., 2.1"></div>
+                <div class="form-group"><label>Eosinophil Count (K/uL)</label><input type="number" step="0.01" id="eos_count" placeholder="e.g., 0.08"></div>
+                <div class="form-group"><label>Basophil %</label><input type="number" step="0.1" id="baso_perc" placeholder="e.g., 0.3"></div>
+                <div class="form-group"><label>Basophil Count (K/uL)</label><input type="number" step="0.01" id="baso_count" placeholder="e.g., 0.01"></div>
+                <div class="form-group"><label>Peripheral Blast %</label><input type="number" step="0.1" id="blast" placeholder="e.g., 0"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🦴 Bone Marrow</div>
+            <div class="form-grid">
+                <div class="form-group"><label>BM Blast %</label><input type="number" step="0.1" id="BM_blast_pct" placeholder="e.g., 1.0"></div>
+                <div class="form-group"><label>BM Cell Count</label><input type="number" step="1" id="BM_cell_count" placeholder="e.g., 500"></div>
+                <div class="form-group"><label>BM Myelocyte %</label><input type="number" step="0.1" id="BM_myelocyte_pct" placeholder="e.g., 12"></div>
+                <div class="form-group"><label>BM Band Neutrophil %</label><input type="number" step="0.1" id="BM_band_neutrophil_pct" placeholder="e.g., 8"></div>
+                <div class="form-group"><label>BM Metamyelocyte %</label><input type="number" step="0.1" id="BM_metamyelocyte_pct" placeholder="e.g., 5"></div>
+                <div class="form-group"><label>BM Normoblast %</label><input type="number" step="0.1" id="BM_normoblast_pct" placeholder="e.g., 20"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">📋 Clinical Information</div>
+            <div class="form-grid">
+                <div class="form-group"><label>Current Encounter #</label><input type="number" step="1" id="encounter_number" placeholder="e.g., 1" value="1"></div>
+                <div class="form-group"><label>Total Encounters</label><input type="number" step="1" id="total_encounters" placeholder="e.g., 1" value="1"></div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label>Current Classification Severity</label>
+                    <select id="current_severity" class="severity-select">
+                        <option value="0">0 — Not classifiable as myeloid neoplasm</option>
+                        <option value="1">1 — CHIP</option>
+                        <option value="2">2 — CCUS</option>
+                        <option value="3">3 — MDS-Low Grade / MPN</option>
+                        <option value="4">4 — MDS del(5q) / PMF / CMML-0</option>
+                        <option value="5">5 — MDS-EB1 / CMML-1 / MDS/MPN</option>
+                        <option value="6">6 — MDS-EB2 / CMML-2</option>
+                        <option value="7">7 — MDS with biallelic TP53</option>
+                        <option value="8">8 — AML</option>
+                        <option value="9">9 — AML, myelodysplasia-related</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🧬 Gene Mutations</div>
+            <p style="color: #64748b; font-size: 13px; margin-bottom: 12px;">Click to toggle detected mutations</p>
+            <div class="gene-grid" id="geneGrid"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🔬 Cytogenetics</div>
+            <div class="gene-grid" id="cytoGrid"></div>
+        </div>
+
+        <button class="btn-predict" id="predictBtn" onclick="runPrediction()">🔮 Run Prediction</button>
+        <button class="btn-clear" onclick="clearForm()">Clear All Fields</button>
+    </div>
+
+    <div class="results-panel">
+        <div id="placeholder" class="card">
+            <div class="placeholder-text">
+                <div class="icon">🔮</div>
+                <div>Enter patient data and click<br><strong>"Run Prediction"</strong> to see results</div>
+            </div>
+        </div>
+
+        <div id="riskResult" class="card result-hidden">
+            <div class="card-title">⚠️ Progression Risk</div>
+            <div class="risk-display">
+                <div class="risk-score" id="riskScore">—</div>
+                <div class="risk-label">Progression Risk</div>
+                <div class="risk-category" id="riskCategory">—</div>
+                <div class="risk-bar-container"><div class="risk-bar" id="riskBar" style="width: 0%;"></div></div>
+            </div>
+            <div class="progression-verdict" id="progressionVerdict"></div>
+        </div>
+
+        <div id="classResult" class="card result-hidden">
+            <div class="card-title">📋 WHO/ICC Classification</div>
+            <div class="classification-result">
+                <div class="predicted-class" id="predictedClass">—</div>
+                <div class="confidence-text" id="confidenceText">—</div>
+            </div>
+            <div class="prob-bar-container" id="probBars"></div>
+        </div>
+
+        <div id="treatmentResult" class="card result-hidden">
+            <div class="card-title">💊 Treatment Recommendation</div>
+            <div id="treatmentContent"></div>
+        </div>
+
+        <div id="scoringSection" class="card result-hidden">
+            <div class="card-title">📊 Clinical Scoring Systems</div>
+            <p style="color:#94a3b8;font-size:13px;margin-bottom:12px;">Disease-appropriate clinical scoring (auto-selected based on classification)</p>
+            <button class="btn-predict" id="compareBtn" onclick="compareAllScoring()" style="background:linear-gradient(135deg,#ec4899,#db2777);font-size:14px;padding:14px;">
+                📊 Calculate Clinical Scores & Compare
+            </button>
+        </div>
+
+        <div id="scoringResult" class="card result-hidden">
+            <div class="card-title">📊 Clinical Scoring Results</div>
+            <div id="scoringContent"></div>
+        </div>
+
+        <div id="pdfSection" class="card result-hidden">
+            <div class="card-title">📄 Export & Advanced Analysis</div>
+            <p style="color:#94a3b8;font-size:13px;margin-bottom:12px;">Download reports and run advanced analyses</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button class="btn-predict" id="pdfBtn" onclick="downloadPDF()" style="background:linear-gradient(135deg,#059669,#047857);font-size:14px;padding:12px;">
+                    📥 PDF Report
+                </button>
+                <button class="btn-predict" id="fhirBtn" onclick="exportFHIR()" style="background:linear-gradient(135deg,#7c3aed,#6d28d9);font-size:14px;padding:12px;">
+                    🏥 FHIR Export
+                </button>
+                <button class="btn-predict" id="drugBtn" onclick="checkDrugInteractions()" style="background:linear-gradient(135deg,#d97706,#b45309);font-size:14px;padding:12px;">
+                    💊 Drug-Gene Check
+                </button>
+                <button class="btn-predict" id="ciBtn" onclick="getConfidenceIntervals()" style="background:linear-gradient(135deg,#0891b2,#0e7490);font-size:14px;padding:12px;">
+                    📏 Confidence Intervals
+                </button>
+                <button class="btn-predict" id="survivalBtn" onclick="predictSurvival()" style="background:linear-gradient(135deg,#8b5cf6,#7c3aed);font-size:14px;padding:12px;grid-column:1/-1;">
+                    ⏱️ Temporal Survival Prediction
+                </button>
+            </div>
+        </div>
+
+        <div id="drugResult" class="card result-hidden">
+            <div class="card-title">💊 Drug-Gene Interactions</div>
+            <div id="drugContent"></div>
+        </div>
+
+        <div id="ciResult" class="card result-hidden">
+            <div class="card-title">📏 Prediction Confidence</div>
+            <div id="ciContent"></div>
+        </div>
+
+        <div id="survivalResult" class="card result-hidden">
+            <div class="card-title">⏱️ Survival / Progression Timeline</div>
+            <div id="survivalContent"></div>
+        </div>
+
+        <div id="factorsResult" class="card result-hidden">
+            <div class="card-title">📈 Top Risk Factors</div>
+            <div class="factors-list" id="factorsList"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Store last predicted class for disease-specific scoring
+    let lastPredictedClass = null;
+
+    // Build gene toggles
+    const genes = [
+        'TP53','ASXL1','DNMT3A','TET2','RUNX1','SF3B1','SRSF2','IDH1','IDH2',
+        'FLT3','NPM1','JAK2','EZH2','U2AF1','DDX41','NRAS','KRAS','CEBPA',
+        'CBL','STAG2','PHF6','WT1','CUX1','BCOR','BCORL1','ETV6','SETBP1'
+    ];
+    const geneGrid = document.getElementById('geneGrid');
+    genes.forEach(g => {
+        const id = g + '_mutated';
+        geneGrid.innerHTML += `
+            <div class="gene-toggle" onclick="toggleGene(this, '${id}')">
+                <div class="gene-indicator"></div>
+                ${g}
+                <input type="hidden" id="${id}" value="0">
+            </div>`;
+    });
+
+    const cytos = [
+        ['cyto_normal','Normal Karyotype'],['cyto_complex','Complex Karyotype'],
+        ['cyto_del5q','del(5q)'],['cyto_del7','del(7) / -7'],
+        ['cyto_del20q','del(20q)'],['cyto_trisomy8','Trisomy 8'],
+        ['fish_normal','FISH Normal'],['fish_abnormal','FISH Abnormal']
+    ];
+    const cytoGrid = document.getElementById('cytoGrid');
+    cytos.forEach(([id, label]) => {
+        cytoGrid.innerHTML += `
+            <div class="gene-toggle" onclick="toggleGene(this, '${id}')">
+                <div class="gene-indicator"></div>
+                ${label}
+                <input type="hidden" id="${id}" value="0">
+            </div>`;
+    });
+
+    function toggleGene(el, id) {
+        el.classList.toggle('active');
+        document.getElementById(id).value = el.classList.contains('active') ? '1' : '0';
+    }
+
+    function clearForm() {
+        document.querySelectorAll('input[type="number"]').forEach(el => el.value = '');
+        document.querySelectorAll('.gene-toggle').forEach(el => {
+            el.classList.remove('active');
+            el.querySelector('input[type="hidden"]').value = '0';
+        });
+        document.getElementById('current_severity').value = '0';
+        document.getElementById('encounter_number').value = '1';
+        document.getElementById('total_encounters').value = '1';
+        document.getElementById('placeholder').style.display = 'block';
+        lastPredictedClass = null;
+        ['riskResult','classResult','treatmentResult','scoringSection','scoringResult','pdfSection','factorsResult','drugResult','ciResult','survivalResult'].forEach(id =>
+            document.getElementById(id).classList.add('result-hidden'));
+    }
+
+    function getAllFields() {
+        const fields = [
+            'wbc','hgb','plt','hct','rbc','mcv','rdw',
+            'neutro_perc','neutro_count','lymph_perc','lymph_count',
+            'mono_perc','mono_count','eos_perc','eos_count',
+            'baso_perc','baso_count','blast',
+            'BM_blast_pct','BM_cell_count','BM_myelocyte_pct',
+            'BM_band_neutrophil_pct','BM_metamyelocyte_pct','BM_normoblast_pct',
+            'encounter_number','total_encounters','current_severity',
+            ...genes.map(g => g + '_mutated'),
+            ...cytos.map(c => c[0])
+        ];
+        const data = {};
+        fields.forEach(f => {
+            const el = document.getElementById(f);
+            if (el) data[f] = el.value || '0';
+        });
+        return data;
+    }
+
+    async function runPrediction() {
+        const btn = document.getElementById('predictBtn');
+        btn.classList.add('loading'); btn.textContent = '⏳ Running...';
+
+        // Reset all previous sub-results
+        ['scoringResult','drugResult','ciResult','survivalResult'].forEach(id => {
+            document.getElementById(id).classList.add('result-hidden');
+        });
+        document.getElementById('scoringContent').innerHTML = '';
+        document.getElementById('drugContent').innerHTML = '';
+        document.getElementById('ciContent').innerHTML = '';
+        document.getElementById('survivalContent').innerHTML = '';
+
+        const data = getAllFields();
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const result = await response.json();
+            if (result.error) { alert('Error: ' + result.error); return; }
+            displayResults(result);
+        } catch (error) {
+            alert('Connection error: ' + error.message);
+        } finally {
+            btn.classList.remove('loading'); btn.textContent = '🔮 Run Prediction';
+        }
+    }
+
+    async function downloadPDF() {
+        const btn = document.getElementById('pdfBtn');
+        btn.textContent = '⏳ Generating PDF...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        try {
+            const resp = await fetch('/generate_report', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            if(!resp.ok) {
+                const err = await resp.json();
+                alert('Error generating PDF: ' + (err.error || 'Unknown error'));
+                return;
+            }
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Myeloid_Risk_Report_' + new Date().toISOString().slice(0,10) + '.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch(e) {
+            alert('Error: ' + e.message);
+        } finally {
+            btn.textContent = '📥 PDF Report';
+            btn.style.opacity = '1';
+        }
+    }
+
+    async function exportFHIR() {
+        const btn = document.getElementById('fhirBtn');
+        btn.textContent = '⏳ Exporting...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        try {
+            const resp = await fetch('/export_fhir', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            if(!resp.ok) { const err = await resp.json(); alert('Error: ' + (err.error || 'Unknown')); return; }
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'FHIR_Bundle_' + new Date().toISOString().slice(0,10) + '.json';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch(e) { alert('Error: ' + e.message); }
+        finally { btn.textContent = '🏥 FHIR Export'; btn.style.opacity = '1'; }
+    }
+
+    async function checkDrugInteractions() {
+        const btn = document.getElementById('drugBtn');
+        btn.textContent = '⏳ Checking...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        try {
+            const resp = await fetch('/drug_interactions', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await resp.json();
+            if(result.error) { alert(result.error); return; }
+            displayDrugInteractions(result);
+        } catch(e) { alert('Error: ' + e.message); }
+        finally { btn.textContent = '💊 Drug-Gene Check'; btn.style.opacity = '1'; }
+    }
+
+    async function getConfidenceIntervals() {
+        const btn = document.getElementById('ciBtn');
+        btn.textContent = '⏳ Computing...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        try {
+            const resp = await fetch('/predict_with_ci', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await resp.json();
+            if(result.error) { alert(result.error); return; }
+            displayCI(result);
+        } catch(e) { alert('Error: ' + e.message); }
+        finally { btn.textContent = '📏 Confidence Intervals'; btn.style.opacity = '1'; }
+    }
+
+    async function compareAllScoring() {
+        const btn = document.getElementById('compareBtn');
+        btn.textContent = '⏳ Analyzing...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        data['predicted_class'] = lastPredictedClass;
+        try {
+            const resp = await fetch('/compare_scoring', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await resp.json();
+            if(result.error) { alert('Error: ' + result.error); return; }
+            displayDiseaseScoring(result);
+        } catch(e) { alert('Error: ' + e.message); }
+        finally { btn.textContent = '📊 Calculate Clinical Scores & Compare'; btn.style.opacity = '1'; }
+    }
+
+    async function predictSurvival() {
+        const btn = document.getElementById('survivalBtn');
+        btn.textContent = '⏳ Computing survival...';
+        btn.style.opacity = '0.7';
+        const data = getAllFields();
+        try {
+            const resp = await fetch('/predict_survival', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await resp.json();
+            if(result.error) { alert(result.error); return; }
+            displaySurvival(result);
+        } catch(e) { alert('Error: ' + e.message); }
+        finally { btn.textContent = '⏱️ Temporal Survival Prediction'; btn.style.opacity = '1'; }
+    }
+
+    function displayDiseaseScoring(result) {
+        document.getElementById('scoringResult').classList.remove('result-hidden');
+        const sc = document.getElementById('scoringContent');
+        const ml = result.ml_model || {};
+        const disease = result.disease_category || 'Unknown';
+        const applicableSystems = result.applicable_systems || [];
+        const notApplicable = result.not_applicable || [];
+        const notApplicableReason = result.not_applicable_reason || '';
+        const scores = result.scores || {};
+
+        let html = '';
+
+        html += `<div style="text-align:center;padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+            <div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">Disease Category</div>
+            <div style="font-size:24px;font-weight:700;color:#60a5fa;margin:4px 0;">${disease}</div>
+            <div style="font-size:12px;color:#94a3b8;">Applicable systems: ${applicableSystems.length > 0 ? applicableSystems.join(', ') : 'None specific'}</div>
+        </div>`;
+
+        if(notApplicable.length > 0) {
+            html += `<div style="padding:10px;background:rgba(96,165,250,0.1);border:1px solid rgba(96,165,250,0.3);border-radius:8px;margin-bottom:16px;font-size:12px;color:#60a5fa;">
+                ℹ️ Not applicable for this disease: ${notApplicable.join(', ')}<br>
+                <span style="color:#94a3b8;">${notApplicableReason}</span>
+            </div>`;
+        }
+
+        const scoreKeys = Object.keys(scores);
+        const totalCards = scoreKeys.length + (ml.system ? 1 : 0);
+        const gridCols = totalCards <= 2 ? '1fr 1fr' : (totalCards <= 3 ? '1fr 1fr 1fr' : '1fr 1fr');
+
+        html += `<div style="display:grid;grid-template-columns:${gridCols};gap:12px;margin-bottom:16px;">`;
+
+        scoreKeys.forEach(key => {
+            const s = scores[key];
+            if(!s) return;
+            html += `<div style="padding:20px;background:#0f172a;border-radius:8px;text-align:center;border:2px solid ${s.color || '#64748b'};">
+                <div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">${s.system || key}</div>
+                <div style="font-size:11px;color:#64748b;">${s.reference || ''}</div>
+                <div style="font-size:28px;font-weight:700;color:${s.color || '#64748b'};margin:8px 0;">${s.risk_category || 'N/A'}</div>
+                <div style="font-size:16px;color:#e2e8f0;">Score: ${s.score !== undefined ? s.score : 'N/A'}</div>`;
+            if(s.median_survival) html += `<div style="font-size:11px;color:#94a3b8;margin-top:4px;">Survival: ${s.median_survival}</div>`;
+            if(s.os_5yr) html += `<div style="font-size:11px;color:#94a3b8;">5yr OS: ${s.os_5yr}</div>`;
+            if(s.aml_transformation_risk) html += `<div style="font-size:11px;color:#94a3b8;">Progression: ${s.aml_transformation_risk}</div>`;
+            if(s.cv_risk) html += `<div style="font-size:11px;color:#f59e0b;margin-top:4px;">CV Risk: ${s.cv_risk}</div>`;
+            if(s.progression_risk && !s.aml_transformation_risk) html += `<div style="font-size:11px;color:#94a3b8;">Progression: ${s.progression_risk}</div>`;
+            html += '</div>';
+        });
+
+        if(ml.system) {
+            html += `<div style="padding:20px;background:#0f172a;border-radius:8px;text-align:center;border:2px solid ${ml.color || '#64748b'};">
+                <div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">ML MODEL</div>
+                <div style="font-size:11px;color:#64748b;">${ml.system}</div>
+                <div style="font-size:28px;font-weight:700;color:${ml.color || '#64748b'};margin:8px 0;">${ml.risk_category || 'N/A'}</div>
+                <div style="font-size:16px;color:#e2e8f0;">Risk: ${ml.risk_score !== undefined ? ml.risk_score + '%' : 'N/A'}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px;">AUC: ${ml.auc || 'N/A'}</div>
+                <div style="margin-top:8px;padding:4px 8px;background:#1e293b;border-radius:4px;font-size:10px;color:#60a5fa;">🤖 ML + NLP + 190 features</div>
+            </div>`;
+        }
+
+        html += '</div>';
+
+        html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+            <div style="font-size:14px;font-weight:600;color:#60a5fa;margin-bottom:12px;">Risk Score Comparison</div>`;
+
+        scoreKeys.forEach(key => {
+            const s = scores[key];
+            if(!s) return;
+            const normalized = s.risk_score_normalized || 50;
+            html += `<div style="margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                    <span style="color:#94a3b8;">${s.system || key}</span>
+                    <span style="color:${s.color || '#64748b'};">${s.risk_category || 'N/A'} (${typeof normalized === 'number' ? normalized.toFixed(0) : normalized}%)</span>
+                </div>
+                <div style="height:20px;background:#1e293b;border-radius:4px;overflow:hidden;">
+                    <div style="height:100%;width:${normalized}%;background:${s.color || '#64748b'};border-radius:4px;transition:width 1s;"></div>
+                </div>
+            </div>`;
+        });
+
+        if(ml.risk_score !== undefined) {
+            html += `<div style="margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                    <span style="color:#94a3b8;">ML Model</span>
+                    <span style="color:${ml.color || '#64748b'};">${ml.risk_category || 'N/A'} (${ml.risk_score}%)</span>
+                </div>
+                <div style="height:20px;background:#1e293b;border-radius:4px;overflow:hidden;">
+                    <div style="height:100%;width:${ml.risk_score}%;background:${ml.color || '#64748b'};border-radius:4px;transition:width 1s;"></div>
+                </div>
+            </div>`;
+        }
+
+        html += '</div>';
+
+        scoreKeys.forEach(key => {
+            const s = scores[key];
+            if(!s) return;
+
+            if(s.recommendations && s.recommendations.length > 0) {
+                html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:12px;border-left:4px solid ${s.color || '#60a5fa'};">
+                    <div style="font-size:14px;font-weight:600;color:${s.color || '#60a5fa'};margin-bottom:8px;">${s.system || key} — Recommendations</div>`;
+                s.recommendations.forEach(rec => {
+                    html += `<div style="padding:4px 0 4px 16px;font-size:13px;color:#cbd5e1;position:relative;">
+                        <span style="position:absolute;left:0;color:${s.color || '#60a5fa'};">•</span>${rec}
+                    </div>`;
+                });
+                html += '</div>';
+            }
+
+            if(s.components) {
+                html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:12px;">
+                    <div style="font-size:14px;font-weight:600;color:#60a5fa;margin-bottom:8px;">${s.system || key} — Score Components</div>`;
+
+                for(const [compKey, comp] of Object.entries(s.components)) {
+                    if(compKey === 'targeted_therapies') {
+                        if(comp && Array.isArray(comp) && comp.length > 0) {
+                            html += '<div style="margin-top:8px;font-size:13px;font-weight:600;color:#34d399;">🎯 Targeted Therapies Available:</div>';
+                            comp.forEach(t => {
+                                html += `<div style="padding:8px;margin:4px 0;background:#1e293b;border-radius:4px;border-left:3px solid #34d399;">
+                                    <div style="font-size:13px;font-weight:600;color:#34d399;">${t.target || ''} — ${t.status || ''}</div>
+                                    <div style="font-size:12px;color:#cbd5e1;">${Array.isArray(t.drugs) ? t.drugs.join(', ') : ''}</div>
+                                </div>`;
+                            });
+                        }
+                    } else if(compKey === 'favorable_features' || compKey === 'adverse_features' || compKey === 'intermediate_features') {
+                        if(comp && Array.isArray(comp) && comp.length > 0) {
+                            const featureColor = compKey === 'favorable_features' ? '#34d399' : (compKey === 'adverse_features' ? '#f87171' : '#f59e0b');
+                            const featureLabel = compKey === 'favorable_features' ? '✅ Favorable' : (compKey === 'adverse_features' ? '❌ Adverse' : '⚠️ Intermediate');
+                            html += `<div style="margin-top:4px;"><span style="font-size:12px;font-weight:600;color:${featureColor};">${featureLabel}:</span>`;
+                            comp.forEach(f => {
+                                html += `<div style="padding:2px 0 2px 16px;font-size:12px;color:${featureColor};">• ${f}</div>`;
+                            });
+                            html += '</div>';
+                        }
+                    } else if(compKey === 'mds_related_genes') {
+                        // skip
+                    } else if(typeof comp === 'object' && comp !== null && !Array.isArray(comp)) {
+                        let interpretation = comp.interpretation || '';
+                        let compScore = comp.score !== undefined ? comp.score : (comp.contribution !== undefined ? comp.contribution : '');
+                        let details = comp.details || [];
+                        let value = comp.value !== undefined ? ` (${comp.value})` : '';
+
+                        html += `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;">
+                            <span style="color:#cbd5e1;">${compKey.replace(/_/g,' ')}${value}</span>
+                            <span style="color:#60a5fa;font-weight:600;">${compScore}</span>
+                        </div>`;
+                        if(interpretation) html += `<div style="padding:2px 0 6px 16px;font-size:11px;color:#94a3b8;">${interpretation}</div>`;
+                        if(Array.isArray(details) && details.length > 0 && typeof details[0] === 'string') {
+                            details.forEach(d => { html += `<div style="padding:1px 0 1px 24px;font-size:11px;color:#94a3b8;">— ${d}</div>`; });
+                        }
+                        if(comp.gene_contributions && Array.isArray(comp.gene_contributions) && comp.gene_contributions.length > 0) {
+                            comp.gene_contributions.forEach(g => {
+                                const gcolor = g.contribution > 0 ? '#f87171' : (g.contribution < 0 ? '#34d399' : '#94a3b8');
+                                html += `<div style="display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;">
+                                    <span style="color:#cbd5e1;">${g.gene || ''}${g.status ? ' (' + g.status + ')' : ''}</span>
+                                    <span style="color:${gcolor};font-weight:600;">${g.contribution > 0 ? '+' : ''}${g.contribution}</span>
+                                </div>`;
+                            });
+                        }
+                        if(comp.interaction_terms && Array.isArray(comp.interaction_terms) && comp.interaction_terms.length > 0) {
+                            html += '<div style="margin-top:4px;font-size:11px;font-weight:600;color:#f59e0b;">Gene Interactions:</div>';
+                            comp.interaction_terms.forEach(t => {
+                                const tcolor = t.contribution > 0 ? '#f87171' : '#34d399';
+                                html += `<div style="display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;">
+                                    <span style="color:#cbd5e1;">${t.interaction || ''}</span>
+                                    <span style="color:${tcolor};">${t.contribution > 0 ? '+' : ''}${t.contribution}</span>
+                                </div>`;
+                            });
+                        }
+                    }
+                }
+                html += '</div>';
+            }
+        });
+
+        html += '<div class="disclaimer-box">⚠️ All clinical scores are research approximations. For clinical use, refer to validated calculators and current guidelines. CHRS: Weeks et al., NEJM Evidence 2023. IPSS-R: Greenberg et al., Blood 2012. IPSS-M: Bernard et al., NEJM 2022 (mds-risk-model.com). ELN 2022: Döhner et al., Blood 2022.</div>';
+
+        sc.innerHTML = html;
+        document.getElementById('scoringResult').scrollIntoView({behavior:'smooth'});
+    }
+
+    function displayDrugInteractions(result) {
+        document.getElementById('drugResult').classList.remove('result-hidden');
+        const dc = document.getElementById('drugContent');
+        let html = `<div style="text-align:center;padding:12px;margin-bottom:16px;background:#0f172a;border-radius:8px;">
+            <div style="font-size:14px;color:#94a3b8;">Summary</div>
+            <div style="font-size:18px;font-weight:700;color:#34d399;">${result.summary || 'No data'}</div>
+        </div>`;
+        const interactions = result.interactions || [];
+        if(interactions.length === 0) {
+            html += '<p style="color:#94a3b8;text-align:center;padding:20px;">No mutations detected in drug-gene database</p>';
+        }
+        interactions.forEach(inter => {
+            const borderColor = inter.has_targeted_therapy ? '#34d399' : (inter.has_trials ? '#f59e0b' : '#94a3b8');
+            html += `<div style="margin-bottom:12px;padding:16px;background:#0f172a;border-radius:8px;border-left:4px solid ${borderColor};">`;
+            html += `<div style="font-size:16px;font-weight:700;color:${borderColor};margin-bottom:4px;">${inter.gene || ''}</div>`;
+            html += `<p style="font-size:13px;color:#cbd5e1;margin-bottom:8px;">${inter.implications || ''}</p>`;
+            if(inter.fda_approved && inter.fda_approved.length > 0) {
+                html += '<div style="margin-top:8px;"><span style="font-size:12px;font-weight:600;color:#34d399;">✅ FDA-APPROVED:</span><ul style="list-style:none;padding:0;">';
+                inter.fda_approved.forEach(drug => {
+                    html += `<li style="padding:4px 0 4px 16px;font-size:13px;color:#cbd5e1;position:relative;"><span style="position:absolute;left:0;color:#34d399;">•</span><strong>${drug.drug || ''}</strong> — ${drug.indication || ''} (${drug.year || ''})</li>`;
+                });
+                html += '</ul></div>';
+            }
+            if(inter.clinical_trials && inter.clinical_trials.length > 0) {
+                html += '<div style="margin-top:8px;"><span style="font-size:12px;font-weight:600;color:#f59e0b;">🔬 CLINICAL TRIALS:</span><ul style="list-style:none;padding:0;">';
+                inter.clinical_trials.forEach(trial => {
+                    html += `<li style="padding:4px 0 4px 16px;font-size:13px;color:#cbd5e1;position:relative;"><span style="position:absolute;left:0;color:#f59e0b;">•</span>${trial.drug || ''} (${trial.phase || ''}) — <a href="https://clinicaltrials.gov/study/${trial.nct || ''}" target="_blank" style="color:#60a5fa;">${trial.nct || ''}</a></li>`;
+                });
+                html += '</ul></div>';
+            }
+            if(inter.avoid && inter.avoid.length > 0) {
+                html += '<div style="margin-top:8px;"><span style="font-size:12px;font-weight:600;color:#f87171;">⚠️ AVOID:</span><ul style="list-style:none;padding:0;">';
+                inter.avoid.forEach(a => {
+                    html += `<li style="padding:4px 0 4px 16px;font-size:13px;color:#f87171;position:relative;"><span style="position:absolute;left:0;">•</span>${a}</li>`;
+                });
+                html += '</ul></div>';
+            }
+            html += '</div>';
+        });
+        html += '<div class="disclaimer-box">⚠️ Drug-gene interactions are for research/educational purposes only. Always consult current prescribing information and clinical guidelines.</div>';
+        dc.innerHTML = html;
+        document.getElementById('drugResult').scrollIntoView({behavior:'smooth'});
+    }
+
+    function displayCI(result) {
+        document.getElementById('ciResult').classList.remove('result-hidden');
+        const cc = document.getElementById('ciContent');
+        const riskScore = result.risk_score || 0;
+        const ciLower = result.ci_lower || 0;
+        const ciUpper = result.ci_upper || 100;
+        const stdVal = result.std || 0;
+        const confLevel = result.confidence_level || '95%';
+        const color = riskScore >= 60 ? '#dc3545' : (riskScore >= 30 ? '#ffc107' : '#28a745');
+        cc.innerHTML = `
+            <div style="text-align:center;padding:24px;">
+                <div style="font-size:48px;font-weight:700;color:${color};">${riskScore}%</div>
+                <div style="font-size:14px;color:#94a3b8;margin-top:4px;">Point Estimate</div>
+                <div style="margin-top:16px;padding:16px;background:#0f172a;border-radius:8px;">
+                    <div style="font-size:16px;font-weight:600;color:#60a5fa;">
+                        ${confLevel} Confidence Interval
+                    </div>
+                    <div style="font-size:28px;font-weight:700;color:#e2e8f0;margin-top:8px;">
+                        ${ciLower}% — ${ciUpper}%
+                    </div>
+                    <div style="font-size:13px;color:#94a3b8;margin-top:4px;">
+                        Standard Deviation: ±${stdVal}%
+                    </div>
+                </div>
+                <div style="margin-top:16px;">
+                    <div style="position:relative;height:30px;background:#1e293b;border-radius:15px;overflow:hidden;">
+                        <div style="position:absolute;left:${ciLower}%;width:${ciUpper - ciLower}%;height:100%;background:rgba(96,165,250,0.3);border-radius:15px;"></div>
+                        <div style="position:absolute;left:${riskScore}%;width:3px;height:100%;background:${color};"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:4px;">
+                        <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+                    </div>
+                </div>
+            </div>`;
+        document.getElementById('ciResult').scrollIntoView({behavior:'smooth'});
+    }
+
+    function displaySurvival(result) {
+        document.getElementById('survivalResult').classList.remove('result-hidden');
+        const sc = document.getElementById('survivalContent');
+
+        const contextLabel = result.context_label || 'Survival Estimate';
+        const medianText = result.median_survival_text || 'Unknown';
+        const medianMonths = result.median_survival_months;
+        const modelType = result.model_type || 'Parametric';
+        const cIndex = result.c_index;
+
+        let medianColor = '#34d399';
+        if(medianMonths && medianMonths < 12) medianColor = '#f87171';
+        else if(medianMonths && medianMonths < 24) medianColor = '#f59e0b';
+        else if(medianMonths && medianMonths < 48) medianColor = '#60a5fa';
+
+        let html = '';
+
+        html += `<div style="text-align:center;padding:20px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+            <div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">${contextLabel}</div>
+            <div style="font-size:36px;font-weight:700;color:${medianColor};margin:8px 0;">${medianText}</div>
+            <div style="font-size:12px;color:#94a3b8;">Median estimated time</div>
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Model: ${modelType}${cIndex ? ' (C-index: ' + cIndex + ')' : ''}</div>
+        </div>`;
+
+        const tp = result.survival_at_timepoints || {};
+        const timeLabels = {
+            '6_months': '6 Months', '1_year': '1 Year', '2_years': '2 Years',
+            '3_years': '3 Years', '5_years': '5 Years'
+        };
+
+        html += `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:16px;">`;
+        for(const [key, label] of Object.entries(timeLabels)) {
+            const val = tp[key];
+            if(val === undefined) continue;
+            let tpColor = val >= 70 ? '#34d399' : (val >= 40 ? '#f59e0b' : '#f87171');
+            html += `<div style="padding:12px 8px;background:#0f172a;border-radius:8px;text-align:center;">
+                <div style="font-size:10px;color:#94a3b8;">${label}</div>
+                <div style="font-size:22px;font-weight:700;color:${tpColor};margin:4px 0;">${val}%</div>
+                <div style="font-size:10px;color:#64748b;">survival</div>
+            </div>`;
+        }
+        html += '</div>';
+
+        if(result.timeline && result.survival_curve && result.timeline.length > 2) {
+            const maxTime = Math.max(...result.timeline);
+            html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+                <div style="font-size:14px;font-weight:600;color:#60a5fa;margin-bottom:12px;">Survival Curve</div>
+                <div style="position:relative;height:200px;border-left:2px solid #334155;border-bottom:2px solid #334155;margin:0 10px 20px 40px;">`;
+
+            for(let pct = 0; pct <= 100; pct += 25) {
+                const y = 100 - pct;
+                html += `<div style="position:absolute;left:-35px;top:${y}%;font-size:10px;color:#64748b;transform:translateY(-50%);">${pct}%</div>`;
+                html += `<div style="position:absolute;left:0;top:${y}%;width:100%;height:1px;background:#1e293b;"></div>`;
+            }
+
+            const step = Math.max(1, Math.floor(result.timeline.length / 50));
+            html += `<svg style="position:absolute;top:0;left:0;width:100%;height:100%;" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polyline fill="none" stroke="#60a5fa" stroke-width="0.5" points="`;
+            for(let i = 0; i < result.timeline.length; i += step) {
+                const x = (result.timeline[i] / maxTime) * 100;
+                const y = 100 - result.survival_curve[i];
+                html += `${x},${y} `;
+            }
+            html += `"/></svg>`;
+
+            if(medianMonths && medianMonths <= maxTime) {
+                const medX = (medianMonths / maxTime) * 100;
+                html += `<div style="position:absolute;left:${medX}%;top:0;height:100%;width:1px;background:#f59e0b;opacity:0.7;"></div>`;
+                html += `<div style="position:absolute;left:${medX}%;top:-15px;font-size:9px;color:#f59e0b;transform:translateX(-50%);">median</div>`;
+            }
+
+            const xLabels = [0, Math.round(maxTime/4), Math.round(maxTime/2), Math.round(maxTime*3/4), Math.round(maxTime)];
+            xLabels.forEach(t => {
+                const x = (t / maxTime) * 100;
+                html += `<div style="position:absolute;bottom:-18px;left:${x}%;font-size:10px;color:#64748b;transform:translateX(-50%);">${t}mo</div>`;
+            });
+
+            html += `</div></div>`;
+        }
+
+        if(result.adjustments && result.adjustments.length > 0) {
+            html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+                <div style="font-size:14px;font-weight:600;color:#f59e0b;margin-bottom:8px;">🧬 Molecular Adjustments</div>
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">Base median: ${result.base_median_text || 'N/A'} → Adjusted: ${medianText} (×${result.multiplier || 1})</div>`;
+            result.adjustments.forEach(adj => {
+                const adjColor = adj.includes('improvement') || adj.includes('favorable') ? '#34d399' : '#f87171';
+                html += `<div style="padding:4px 0 4px 16px;font-size:12px;color:${adjColor};position:relative;">
+                    <span style="position:absolute;left:0;">•</span>${adj}
+                </div>`;
+            });
+            html += '</div>';
+        }
+
+        if(result.top_contributors && result.top_contributors.length > 0) {
+            html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+                <div style="font-size:14px;font-weight:600;color:#60a5fa;margin-bottom:8px;">Top Survival Contributors</div>`;
+            result.top_contributors.forEach(c => {
+                const cColor = c.direction === 'Increases risk' ? '#f87171' : '#34d399';
+                html += `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;">
+                    <span style="color:#cbd5e1;">${c.feature} = ${c.value}</span>
+                    <span style="color:${cColor};">HR ${c.hazard_ratio} (${c.direction})</span>
+                </div>`;
+            });
+            html += '</div>';
+        }
+
+        if(result.severity_reference) {
+            html += `<div style="padding:16px;background:#0f172a;border-radius:8px;margin-bottom:16px;">
+                <div style="font-size:14px;font-weight:600;color:#94a3b8;margin-bottom:8px;">📚 Literature Reference — Median Survival by Disease</div>`;
+            for(const [disease, survival] of Object.entries(result.severity_reference)) {
+                html += `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1e293b;font-size:12px;">
+                    <span style="color:#cbd5e1;">${disease}</span>
+                    <span style="color:#94a3b8;">${survival}</span>
+                </div>`;
+            }
+            html += '</div>';
+        }
+
+        html += '<div class="disclaimer-box">⚠️ Survival estimates are based on population-level data and molecular risk factors. Individual outcomes vary significantly based on treatment response, comorbidities, fitness, and access to transplant. These estimates are for research purposes only.</div>';
+
+        sc.innerHTML = html;
+        document.getElementById('survivalResult').scrollIntoView({behavior:'smooth'});
+    }
+
+    function displayResults(result) {
+        document.getElementById('placeholder').style.display = 'none';
+
+        const riskContext = result.risk_context || 'progression';
+
+        document.getElementById('riskResult').classList.remove('result-hidden');
+        document.getElementById('riskScore').textContent = result.risk_score + '%';
+        document.getElementById('riskScore').style.color = result.risk_color;
+
+        const riskLabelEl = document.querySelector('.risk-label');
+        if (riskContext === 'outcome') {
+            riskLabelEl.textContent = 'OUTCOME RISK';
+        } else {
+            riskLabelEl.textContent = 'PROGRESSION RISK';
+        }
+
+        document.getElementById('riskCategory').textContent = result.risk_category + ' RISK';
+        document.getElementById('riskCategory').style.color = result.risk_color;
+        const bar = document.getElementById('riskBar');
+        bar.style.width = result.risk_score + '%';
+        bar.style.background = `linear-gradient(90deg, #28a745, ${result.risk_color})`;
+
+        const verdict = document.getElementById('progressionVerdict');
+        if (riskContext === 'outcome') {
+            if (result.risk_score >= 60) {
+                verdict.textContent = '⚠️ ADVERSE outcome risk — intensive therapy + transplant recommended';
+                verdict.style.background = 'rgba(220, 53, 69, 0.15)';
+                verdict.style.color = '#f87171';
+                verdict.style.border = '1px solid rgba(220, 53, 69, 0.3)';
+            } else if (result.risk_score >= 40) {
+                verdict.textContent = '⚠️ INTERMEDIATE outcome risk — transplant evaluation recommended';
+                verdict.style.background = 'rgba(255, 193, 7, 0.15)';
+                verdict.style.color = '#fbbf24';
+                verdict.style.border = '1px solid rgba(255, 193, 7, 0.3)';
+            } else {
+                verdict.textContent = '✅ FAVORABLE outcome risk — good response to chemotherapy expected';
+                verdict.style.background = 'rgba(40, 167, 69, 0.15)';
+                verdict.style.color = '#34d399';
+                verdict.style.border = '1px solid rgba(40, 167, 69, 0.3)';
+            }
+        } else {
+            if (result.will_progress) {
+                verdict.textContent = '⚠️ Model predicts LIKELY TO PROGRESS';
+                verdict.style.background = 'rgba(220, 53, 69, 0.15)';
+                verdict.style.color = '#f87171';
+                verdict.style.border = '1px solid rgba(220, 53, 69, 0.3)';
+            } else {
+                verdict.textContent = '✅ Model predicts LIKELY STABLE';
+                verdict.style.background = 'rgba(40, 167, 69, 0.15)';
+                verdict.style.color = '#34d399';
+                verdict.style.border = '1px solid rgba(40, 167, 69, 0.3)';
+            }
+        }
+
+        document.getElementById('classResult').classList.remove('result-hidden');
+        document.getElementById('predictedClass').textContent = result.predicted_class;
+        lastPredictedClass = result.predicted_class;
+        document.getElementById('confidenceText').textContent = 'Confidence: ' + result.confidence + '%';
+
+        const probContainer = document.getElementById('probBars');
+        probContainer.innerHTML = '';
+        const colors = ['#3b82f6','#60a5fa','#93c5fd','#bfdbfe','#dbeafe','#e2e8f0','#e2e8f0','#e2e8f0','#e2e8f0','#e2e8f0'];
+        (result.all_probabilities || []).forEach((item, i) => {
+            probContainer.innerHTML += `
+                <div class="prob-row">
+                    <div class="prob-label">${item.class}</div>
+                    <div class="prob-bar-bg">
+                        <div class="prob-bar-fill" style="width: ${item.probability}%; background: ${colors[i] || '#475569'};">
+                            ${item.probability > 5 ? item.probability + '%' : ''}
+                        </div>
+                    </div>
+                </div>`;
+        });
+
+        if (result.treatment) {
+            document.getElementById('treatmentResult').classList.remove('result-hidden');
+            const tc = document.getElementById('treatmentContent');
+            let html = `<div class="treatment-header">💊 ${result.treatment.primary_treatment}</div>`;
+            html += `<div class="treatment-section">
+                <div class="treatment-section-title">📋 Treatment Plan</div>
+                <ul>${(result.treatment.details || []).map(d => `<li>${d}</li>`).join('')}</ul>
+            </div>`;
+            if (result.treatment.medications && result.treatment.medications.length > 0) {
+                html += `<div class="treatment-section">
+                    <div class="treatment-section-title">💉 Medications</div>
+                    <ul>${result.treatment.medications.map(m => `<li>${m}</li>`).join('')}</ul>
+                </div>`;
+            }
+            html += `<div class="treatment-section">
+                <div class="treatment-section-title">📊 Monitoring</div>
+                <p>${result.treatment.monitoring || ''}</p>
+            </div>`;
+            html += `<div class="treatment-section">
+                <div class="treatment-section-title">🔬 Clinical Trials</div>
+                <p>${result.treatment.clinical_trials || ''}</p>
+            </div>`;
+            html += `<div class="treatment-section">
+                <div class="treatment-section-title">📈 Prognosis</div>
+                <p>${result.treatment.prognosis || ''}</p>
+            </div>`;
+            if (result.treatment.mutation_specific && result.treatment.mutation_specific.length > 0) {
+                html += `<div class="treatment-section">
+                    <div class="treatment-section-title">🧬 Mutation-Specific Recommendations</div>`;
+                result.treatment.mutation_specific.forEach(m => {
+                    html += `<div class="mutation-card">
+                        <div class="mutation-gene">${m.gene}</div>
+                        <div class="mutation-significance">${m.significance}</div>
+                        <ul>${(m.implications || []).map(i => `<li>${i}</li>`).join('')}</ul>
+                    </div>`;
+                });
+                html += `</div>`;
+            }
+            if (result.treatment.cytogenetic_notes && result.treatment.cytogenetic_notes.length > 0) {
+                html += `<div class="treatment-section">
+                    <div class="treatment-section-title">🔬 Cytogenetic-Specific Notes</div>`;
+                result.treatment.cytogenetic_notes.forEach(c => {
+                    html += `<div class="cyto-card">
+                        <div class="cyto-finding">${c.finding}</div>
+                        <ul>${(c.implications || []).map(i => `<li>${i}</li>`).join('')}</ul>
+                    </div>`;
+                });
+                html += `</div>`;
+            }
+            html += `<div class="disclaimer-box">⚠️ ${result.treatment.disclaimer || ''}</div>`;
+            tc.innerHTML = html;
+        }
+
+        document.getElementById('scoringSection').classList.remove('result-hidden');
+        document.getElementById('pdfSection').classList.remove('result-hidden');
+
+        document.getElementById('factorsResult').classList.remove('result-hidden');
+        const factorsList = document.getElementById('factorsList');
+        factorsList.innerHTML = '';
+        (result.top_factors || []).forEach(f => {
+            factorsList.innerHTML += `
+                <div class="factor-row">
+                    <span class="factor-name">${f.feature}</span>
+                    <span class="factor-value">${f.value}</span>
+                    <span class="factor-importance">imp: ${f.importance}</span>
+                </div>`;
+        });
+
+        if (window.innerWidth < 1024) {
+            document.getElementById('riskResult').scrollIntoView({ behavior: 'smooth' });
+        }
+    }
+</script>
+</body>
+</html>
