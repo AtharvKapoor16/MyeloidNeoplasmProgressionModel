@@ -1,0 +1,18 @@
+# Environments / IDE
+.venv/
+venv/
+.idea/
+__pycache__/
+*.pyc
+
+# Patient data - never commit
+*.csv
+*.xlsx
+*.xls
+
+# Generated outputs (results, figures, trained models)
+Poster/
+validation_results/
+saved_models/
+gene_interactions.json
+templates/research.html
